@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Merge — Combine PDFs Instantly</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+  :root {
+    --bg:       #f5f2ec;
+    --paper:    #fffdf8;
+    --ink:      #1a1409;
+    --ink2:     #6b6150;
+    --accent:   #d4521a;
+    --accent2:  #2a6b4a;
+    --border:   #e0d9cc;
+    --shadow:   rgba(26,20,9,0.08);
+    --card:     #ffffff;
+    --danger:   #c0392b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.4;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 52px;
+  }
+
+  .logo-block h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .logo-block h1 span {
+    color: var(--accent);
+  }
+
+  .logo-block p {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    color: var(--ink2);
+    font-weight: 300;
+  }
+
+  .badge-offline {
+    background: var(--accent2);
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    padding: 5px 12px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* ── Drop Zone ── */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 4px;
+    background: var(--paper);
+    padding: 52px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    margin-bottom: 10px;
+  }
+
+  .dropzone.over {
+    border-color: var(--accent);
+    background: #fff8f5;
+  }
+
+  .dropzone input[type="file"] { display: none; }
+
+  .drop-icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 16px;
+    background: var(--ink);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .drop-icon svg { width: 28px; height: 28px; fill: var(--bg); }
+
+  .dropzone h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .dropzone p {
+    font-size: 0.875rem;
+    color: var(--ink2);
+    font-weight: 300;
+  }
+
+  .dropzone p strong {
+    color: var(--accent);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* ── File List ── */
+  .list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0 8px;
+    border-bottom: 2px solid var(--ink);
+    margin-bottom: 0;
+  }
+
+  .list-header span {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+
+  .list-header .count {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.78rem;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  #file-list { margin-bottom: 0; }
+
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    animation: rowIn 0.25s ease;
+    cursor: grab;
+    transition: background 0.15s;
+  }
+
+  .file-row:active { cursor: grabbing; }
+  .file-row.dragging { opacity: 0.4; }
+  .file-row.drag-over { border-top: 2px solid var(--accent); }
+
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .row-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink2);
+    width: 22px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .row-icon {
+    width: 34px;
+    height: 42px;
+    background: var(--border);
+    border-radius: 2px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    letter-spacing: 0.02em;
+    position: relative;
+  }
+
+  .row-icon::before {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 0; height: 0;
+    border-style: solid;
+    border-width: 0 8px 8px 0;
+    border-color: transparent var(--bg) transparent transparent;
+  }
+
+  .row-info { flex: 1; min-width: 0; }
+
+  .row-name {
+    font-size: 0.92rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ink);
+  }
+
+  .row-meta {
+    font-size: 0.78rem;
+    color: var(--ink2);
+    font-weight: 300;
+    margin-top: 1px;
+  }
+
+  .row-btns {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .row-btn {
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    border-radius: 2px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--ink2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+
+  .row-btn:hover { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .row-btn.danger:hover { background: var(--danger); border-color: var(--danger); color: white; }
+
+  /* ── Empty State ── */
+  .empty-state {
+    text-align: center;
+    padding: 32px 0;
+    color: var(--ink2);
+    font-size: 0.875rem;
+    font-weight: 300;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Bottom Bar ── */
+  .bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 28px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .status-msg {
+    font-size: 0.85rem;
+    color: var(--ink2);
+    font-weight: 300;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .status-msg.success { color: var(--accent2); font-weight: 500; }
+  .status-msg.error   { color: var(--danger);  font-weight: 500; }
+
+  .btn-clear {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.875rem;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--ink2);
+    padding: 10px 18px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-clear:hover { border-color: var(--danger); color: var(--danger); }
+
+  .btn-merge {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: var(--ink);
+    color: var(--bg);
+    border: none;
+    padding: 12px 32px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-merge:hover { background: var(--accent); }
+  .btn-merge:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ── Progress ── */
+  .progress-wrap {
+    margin-top: 16px;
+    display: none;
+  }
+
+  .progress-track {
+    height: 3px;
+    background: var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  .progress-label {
+    font-size: 0.78rem;
+    color: var(--ink2);
+    margin-top: 6px;
+    font-weight: 300;
+  }
+
+  /* ── How it works ── */
+  .how {
+    margin-top: 64px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+
+  .how-step { }
+
+  .how-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--border);
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+
+  .how-step h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .how-step p {
+    font-size: 0.82rem;
+    color: var(--ink2);
+    font-weight: 300;
+    line-height: 1.5;
+  }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  footer p {
+    font-size: 0.78rem;
+    color: var(--ink2);
+    font-weight: 300;
+  }
+
+  footer a {
+    color: var(--ink2);
+    text-decoration: none;
+    border-bottom: 1px solid var(--border);
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  footer a:hover { color: var(--accent); border-color: var(--accent); }
+
+  @media (max-width: 540px) {
+    .logo-block h1 { font-size: 1.8rem; }
+    .how { grid-template-columns: 1fr; gap: 20px; }
+    .bottom-bar { flex-direction: column; align-items: stretch; }
+    .btn-merge, .btn-clear { width: 100%; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-block">
+      <h1>PDF<span>.</span>Merge</h1>
+      <p>Combine multiple PDFs into one file, instantly.</p>
+    </div>
+    <div class="badge-offline">🔒 Offline — Private</div>
+  </header>
+
+  <!-- Drop Zone -->
+  <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()">
+    <input type="file" id="file-input" accept=".pdf" multiple onchange="addFiles(this.files)">
+    <div class="drop-icon">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z"/></svg>
+    </div>
+    <h2>Drop PDF files here</h2>
+    <p>or <strong onclick="event.stopPropagation(); document.getElementById('file-input').click()">browse your computer</strong> — select as many as you need</p>
+  </div>
+
+  <!-- File List -->
+  <div class="list-header">
+    <span>Files to merge</span>
+    <span class="count" id="count-label"></span>
+  </div>
+
+  <div id="file-list">
+    <div class="empty-state" id="empty-state">No files added yet. Drop PDFs above to get started.</div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="progress-label" id="progress-label">Preparing…</div>
+  </div>
+
+  <!-- Bottom Bar -->
+  <div class="bottom-bar">
+    <span class="status-msg" id="status-msg"></span>
+    <button class="btn-clear" onclick="clearAll()">Clear all</button>
+    <button class="btn-merge" id="merge-btn" onclick="mergePDFs()" disabled>Merge PDFs →</button>
+  </div>
+
+  <!-- How it works -->
+  <div class="how">
+    <div class="how-step">
+      <div class="how-num">01</div>
+      <h3>Add your PDFs</h3>
+      <p>Drop files or click to browse. Add as many PDFs as you need.</p>
+    </div>
+    <div class="how-step">
+      <div class="how-num">02</div>
+      <h3>Set the order</h3>
+      <p>Drag rows to reorder, or use the arrows. The merged PDF follows this sequence.</p>
+    </div>
+    <div class="how-step">
+      <div class="how-num">03</div>
+      <h3>Merge & download</h3>
+      <p>Click Merge PDFs and save the combined file directly to your computer.</p>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <p>Your files never leave your device. Everything runs in your browser.</p>
+    <p>Built by Jayson Lim</p>
+  </footer>
+
+</div>
+
+<script>
+const { PDFDocument } = PDFLib;
+
+let files = []; // { name, size, arrayBuffer }
+let dragSrcIdx = null;
+
+// ── Drag & Drop on dropzone ──────────────────────────────────
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', e => { if (!dz.contains(e.relatedTarget)) dz.classList.remove('over'); });
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('over');
+  addFiles(e.dataTransfer.files);
+});
+
+async function addFiles(fileList) {
+  let added = 0;
+  for (const f of Array.from(fileList)) {
+    if (!f.name.toLowerCase().endsWith('.pdf')) continue;
+    const buf = await f.arrayBuffer();
+    if (!files.find(x => x.name === f.name && x.size === f.size)) {
+      files.push({ name: f.name, size: f.size, buf });
+      added++;
+    }
+  }
+  if (added) { render(); setStatus(`${added} file${added > 1 ? 's' : ''} added`, ''); }
+  document.getElementById('file-input').value = '';
+}
+
+function clearAll() {
+  if (!files.length) return;
+  if (confirm('Remove all files?')) { files = []; render(); setStatus('', ''); }
+}
+
+function removeFile(i) {
+  files.splice(i, 1);
+  render();
+  setStatus('File removed', '');
+}
+
+function moveUp(i)   { if (i > 0)              { [files[i], files[i-1]] = [files[i-1], files[i]]; render(); } }
+function moveDown(i) { if (i < files.length-1) { [files[i], files[i+1]] = [files[i+1], files[i]]; render(); } }
+
+// ── Render file list ────────────────────────────────────────
+function render() {
+  const list  = document.getElementById('file-list');
+  const empty = document.getElementById('empty-state');
+  const count = document.getElementById('count-label');
+  const btn   = document.getElementById('merge-btn');
+
+  list.innerHTML = '';
+
+  if (!files.length) {
+    list.appendChild(Object.assign(document.createElement('div'), {
+      className: 'empty-state',
+      textContent: 'No files added yet. Drop PDFs above to get started.'
+    }));
+    count.textContent = '';
+    btn.disabled = true;
+    return;
+  }
+
+  const totalKB = files.reduce((s, f) => s + f.size, 0) / 1024;
+  count.textContent = `${files.length} file${files.length > 1 ? 's' : ''} · ${totalKB < 1024 ? totalKB.toFixed(0) + ' KB' : (totalKB/1024).toFixed(1) + ' MB'}`;
+  btn.disabled = false;
+
+  files.forEach((f, i) => {
+    const sizeStr = f.size < 1024*1024 ? `${(f.size/1024).toFixed(0)} KB` : `${(f.size/1024/1024).toFixed(1)} MB`;
+
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.draggable = true;
+    row.dataset.idx = i;
+    row.innerHTML = `
+      <span class="row-num">${i + 1}</span>
+      <div class="row-icon">PDF</div>
+      <div class="row-info">
+        <div class="row-name" title="${f.name}">${f.name}</div>
+        <div class="row-meta">${sizeStr}</div>
+      </div>
+      <div class="row-btns">
+        <button class="row-btn" title="Move up"   onclick="moveUp(${i})">↑</button>
+        <button class="row-btn" title="Move down" onclick="moveDown(${i})">↓</button>
+        <button class="row-btn danger" title="Remove" onclick="removeFile(${i})">✕</button>
+      </div>
+    `;
+
+    // Drag-to-reorder
+    row.addEventListener('dragstart', e => {
+      dragSrcIdx = i;
+      setTimeout(() => row.classList.add('dragging'), 0);
+    });
+    row.addEventListener('dragend', () => {
+      row.classList.remove('dragging');
+      document.querySelectorAll('.file-row').forEach(r => r.classList.remove('drag-over'));
+    });
+    row.addEventListener('dragover', e => {
+      e.preventDefault();
+      document.querySelectorAll('.file-row').forEach(r => r.classList.remove('drag-over'));
+      if (dragSrcIdx !== i) row.classList.add('drag-over');
+    });
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragSrcIdx !== null && dragSrcIdx !== i) {
+        const moved = files.splice(dragSrcIdx, 1)[0];
+        files.splice(i, 0, moved);
+        render();
+      }
+    });
+
+    list.appendChild(row);
+  });
+}
+
+// ── Merge ───────────────────────────────────────────────────
+async function mergePDFs() {
+  if (!files.length) return;
+
+  const pw   = document.getElementById('progress-wrap');
+  const pf   = document.getElementById('progress-fill');
+  const pl   = document.getElementById('progress-label');
+  const btn  = document.getElementById('merge-btn');
+
+  btn.disabled = true;
+  pw.style.display = 'block';
+  setStatus('Merging…', '');
+
+  try {
+    const merged = await PDFDocument.create();
+    let done = 0;
+
+    for (const f of files) {
+      pl.textContent = `Processing ${f.name}…`;
+      const src   = await PDFDocument.load(f.buf);
+      const idxs  = src.getPageIndices();
+      const pages = await merged.copyPages(src, idxs);
+      pages.forEach(p => merged.addPage(p));
+      done++;
+      pf.style.width = `${Math.round((done / files.length) * 90)}%`;
+      await tick();
+    }
+
+    pl.textContent = 'Saving…';
+    pf.style.width = '100%';
+    const bytes = await merged.save();
+
+    // Trigger download
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'merged.pdf';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 8000);
+
+    const totalPages = merged.getPageCount();
+    const sizeStr = bytes.length < 1024*1024
+      ? `${(bytes.length/1024).toFixed(0)} KB`
+      : `${(bytes.length/1024/1024).toFixed(1)} MB`;
+
+    setStatus(`✓ Done! ${totalPages} pages · ${sizeStr} — saved as merged.pdf`, 'success');
+
+  } catch (err) {
+    setStatus(`✗ Error: ${err.message}`, 'error');
+    console.error(err);
+  }
+
+  btn.disabled = false;
+  setTimeout(() => { pw.style.display = 'none'; pf.style.width = '0%'; }, 2000);
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.className = 'status-msg' + (type ? ' ' + type : '');
+}
+
+function tick() { return new Promise(r => setTimeout(r, 0)); }
+</script>
+</body>
+</html>
